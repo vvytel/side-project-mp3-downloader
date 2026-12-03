@@ -16,15 +16,30 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-# Always work from the project folder, so data/ is the same library however
-# the app was started (double-click, terminal or VS Code).
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+APP_NAME = "MP3 Playlist Manager"
+FROZEN = getattr(sys, "frozen", False)  # True when running as the packaged app (.exe / .app)
+
+
+def app_home():
+    """Folder that holds data/ (the songs and playlists).
+
+    Packaged app: Music/MP3 Playlist Manager in the user's home folder, so songs
+    are easy to find and survive app updates. From source: the project folder,
+    so it shares the library with main.py.
+    """
+    if FROZEN:
+        return os.path.join(os.path.expanduser("~"), "Music", APP_NAME)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+# From source, work in the project folder however the app was started
+# (double-click, terminal or VS Code). The packaged app does this in main().
+if not FROZEN:
+    os.chdir(app_home())
 
 import playlist_manager  # noqa: E402  (imported after chdir on purpose)
 import utils  # noqa: E402
 import youtube_to_mp3  # noqa: E402
-
-APP_NAME = "MP3 Playlist Manager"
 MP3_DIR = youtube_to_mp3.MP3_DIR
 SETTINGS_FILE = os.path.join("data", "settings.json")
 LOG_FILE = os.path.join("data", "app.log")
@@ -874,7 +889,30 @@ class App:
         self.root.destroy()
 
 
+def selftest(outfile):
+    """Check the packaged app has a working FFmpeg and yt-dlp, write the result as JSON, and exit.
+    Used by the release build: gui.exe --selftest result.json"""
+    import imageio_ffmpeg
+    import yt_dlp
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    try:
+        runs = subprocess.run([ffmpeg, "-version"], capture_output=True, timeout=60,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    except Exception:
+        runs = False
+    result = {"ffmpeg": ffmpeg, "ffmpeg_exists": os.path.exists(ffmpeg), "ffmpeg_runs": runs,
+              "yt_dlp": yt_dlp.version.__version__, "tk": tk.TkVersion, "frozen": FROZEN}
+    with open(outfile, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+
+
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--selftest":
+        selftest(sys.argv[2])
+        return
+    if FROZEN:
+        os.makedirs(app_home(), exist_ok=True)
+        os.chdir(app_home())
     utils.ensure_directories()
     # When started without a console (double-click on Windows), there is nowhere
     # for yt-dlp's messages to go, so send them to data/app.log instead.
