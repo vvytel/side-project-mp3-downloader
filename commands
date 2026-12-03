@@ -72,3 +72,12 @@ rm -rf venv
 python3.14 -m venv venv
 
 ./venv/bin/pip install -r requirements.txt
+
+----------------------------------------------------------------------
+4. DESKTOP APP
+----------------------------------------------------------------------
+# Windows: double-click start_app_windows.bat, or run:
+.\venv\Scripts\python gui.py
+
+# Mac: double-click start_app_mac.command, or run:
+venv/bin/python gui.py
