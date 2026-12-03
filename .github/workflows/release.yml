@@ -143,12 +143,16 @@ jobs:
           # Strip the YAML block indentation from the heredoc
           sed -i 's/^          //' RELEASE_NOTES.md
 
-      - name: Create draft release
+      - name: Create draft release (or add files to an existing one)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --draft \
-            --title "MP3 Playlist Manager $GITHUB_REF_NAME" \
-            --notes-file RELEASE_NOTES.md \
-            --repo "$GITHUB_REPOSITORY"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --draft \
+              --title "MP3 Playlist Manager $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md \
+              --repo "$GITHUB_REPOSITORY"
+          fi
