@@ -14,7 +14,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest] # macos-latest is Apple Silicon (intended)
+        include:
+          - os: windows-latest
+            file: MP3-Playlist-Manager-Windows.exe
+          - os: macos-latest # Apple Silicon (M1 or newer)
+            file: MP3-Playlist-Manager-Mac-AppleSilicon.zip
+            arch: arm64
+          - os: macos-15-intel # Intel Macs
+            file: MP3-Playlist-Manager-Mac-Intel.zip
+            arch: x86_64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -57,16 +65,9 @@ jobs:
       - name: Rename exe (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Copy-Item "dist/MP3 Playlist Manager.exe" "MP3-Playlist-Manager-Windows.exe"
+        run: Copy-Item "dist/MP3 Playlist Manager.exe" "${{ matrix.file }}"
 
-      - name: Upload artifact (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: MP3-Playlist-Manager-Windows
-          path: MP3-Playlist-Manager-Windows.exe
-
-      # ---------- macOS ----------
+      # ---------- macOS (Apple Silicon and Intel) ----------
       - name: Build (macOS)
         if: runner.os == 'macOS'
         shell: bash
@@ -84,19 +85,21 @@ jobs:
         run: |
           "dist/MP3 Playlist Manager.app/Contents/MacOS/MP3 Playlist Manager" --selftest selftest.json
           cat selftest.json
-          python3 -c "import json,sys; r=json.load(open('selftest.json')); sys.exit(0 if r.get('ffmpeg_exists') is True and r.get('ffmpeg_runs') is True else 1)"
+          # Also check the app was built for the right chip
+          EXPECTED_ARCH="${{ matrix.arch }}" python3 -c "import json,os,sys; r=json.load(open('selftest.json')); ok=r.get('ffmpeg_exists') is True and r.get('ffmpeg_runs') is True and r.get('machine')==os.environ['EXPECTED_ARCH']; sys.exit(0 if ok else 1)"
+          file "dist/MP3 Playlist Manager.app/Contents/MacOS/MP3 Playlist Manager"
 
       - name: Zip app (macOS)
         if: runner.os == 'macOS'
         shell: bash
-        run: ditto -c -k --keepParent "dist/MP3 Playlist Manager.app" MP3-Playlist-Manager-Mac.zip
+        run: ditto -c -k --keepParent "dist/MP3 Playlist Manager.app" "${{ matrix.file }}"
 
-      - name: Upload artifact (macOS)
-        if: runner.os == 'macOS'
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MP3-Playlist-Manager-Mac
-          path: MP3-Playlist-Manager-Mac.zip
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
 
   release:
     needs: build
@@ -118,19 +121,28 @@ jobs:
 
           ## Download
 
-          - **Windows:** `MP3-Playlist-Manager-Windows.exe`
-          - **Mac (Apple Silicon):** `MP3-Playlist-Manager-Mac.zip` - unzip it and move the app to Applications.
+          - **Windows:** `MP3-Playlist-Manager-Windows.exe`. No install needed, just run it.
+          - **Mac with Apple Silicon (M1 or newer):** `MP3-Playlist-Manager-Mac-AppleSilicon.zip`
+          - **Mac with an Intel chip:** `MP3-Playlist-Manager-Mac-Intel.zip`
+
+          Not sure which Mac you have? Apple menu > About This Mac: "Chip: Apple M..." means Apple Silicon, "Processor: Intel" means Intel. Unzip the file and move the app to Applications.
 
           ## First launch
 
-          The app is not signed with an Apple developer certificate or a Windows code-signing certificate, so your system may warn you.
+          The app is not signed with a code-signing certificate, so your computer may warn you.
 
           - **Windows:** if SmartScreen appears, click **More info > Run anyway**.
-          - **Mac:** right-click the app > **Open**. If macOS says the app is damaged, run this in Terminal:
+          - **Mac:** right-click the app and choose **Open**. If macOS says the app is damaged, run this in Terminal:
 
             ```
             xattr -cr "/Applications/MP3 Playlist Manager.app"
             ```
+
+          ## Getting songs onto your iPhone or iPod
+
+          1. On the **Send to iPhone / iPod** page, send songs or a playlist. They are copied into Apple Music / iTunes.
+          2. Connect your iPhone or iPod with its cable.
+          3. Sync it: on Windows with the Apple Devices app or iTunes; on a Mac by selecting the device in Finder.
 
           ## Where your music goes
 
@@ -140,8 +152,6 @@ jobs:
 
           Only download content you have the rights to. Downloading from YouTube may conflict with YouTube's Terms of Service.
           EOF
-          # Strip the YAML block indentation from the heredoc
-          sed -i 's/^          //' RELEASE_NOTES.md
 
       - name: Create draft release (or add files to an existing one)
         env:

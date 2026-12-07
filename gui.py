@@ -7,6 +7,7 @@
 
 import json
 import os
+import platform
 import queue
 import re
 import shutil
@@ -17,6 +18,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 APP_NAME = "MP3 Playlist Manager"
+APP_VERSION = "1.0.1"
 FROZEN = getattr(sys, "frozen", False)  # True when running as the packaged app (.exe / .app)
 
 
@@ -269,7 +271,9 @@ class App:
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         tk.Label(side, text="♪  " + APP_NAME, bg=SIDEBAR, fg="white", font=font(4, "bold"),
-                 anchor="w", justify="left", wraplength=px(200), padx=20, pady=26).pack(fill="x")
+                 anchor="w", justify="left", wraplength=px(200), padx=20).pack(fill="x", pady=(26, 0))
+        tk.Label(side, text=f"Version {APP_VERSION}", bg=SIDEBAR, fg=SIDEBAR_TEXT, font=font(-2),
+                 anchor="w", padx=20).pack(fill="x", pady=(2, 18))
         self.nav = {}
         for key, text in self.PAGES:
             item = tk.Label(side, text=text, bg=SIDEBAR, fg=SIDEBAR_TEXT, font=font(1),
@@ -901,7 +905,8 @@ def selftest(outfile):
     except Exception:
         runs = False
     result = {"ffmpeg": ffmpeg, "ffmpeg_exists": os.path.exists(ffmpeg), "ffmpeg_runs": runs,
-              "yt_dlp": yt_dlp.version.__version__, "tk": tk.TkVersion, "frozen": FROZEN}
+              "yt_dlp": yt_dlp.version.__version__, "tk": tk.TkVersion, "frozen": FROZEN,
+              "version": APP_VERSION, "machine": platform.machine()}
     with open(outfile, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
 
